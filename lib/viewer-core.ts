@@ -16,15 +16,16 @@
 //   signed HMAC-SHA-256 over "<head>.<claims>", keyed with PARTIX_VIEWER_KEY used as text
 //   (its UTF-8 bytes, not decoded), base64url without padding.
 //
-// The gate removes any `x-partix-viewer` a visitor sends and adds its own only while the
-// project's sharing is on. How a request is read:
+// The gate removes any `x-partix-viewer` a visitor sends and adds its own: a person's for a
+// portal visitor, and the team's for the team's link on every machine of a project that has a
+// viewer key (Partix OS writes PARTIX_VIEWER_KEY to all of them). How a request is read:
 //
 //   PARTIX_VIEWER_KEY set  → the header must be there and valid, else 401.
 //   no key, header present → 401 (sharing is on at the gate but the app has no key:
 //                            fail closed rather than let a customer in as the team).
 //   no key, no header      → PARTIX_VIEWER_DEV=<customer key>: a test person of that one
-//                            customer (builders and reviewers); otherwise the team
-//                            (sharing is off: only the team's link passes the gate).
+//                            customer (a local copy without a key); otherwise the team
+//                            (a project that never had a key: only the team's link passes).
 
 import { createHmac, timingSafeEqual } from "node:crypto"
 
@@ -183,7 +184,7 @@ export function resolveViewer(
     return verifyViewerToken(header, key, nowMs)
   }
 
-  // No key: sharing is off for this app (or this is a builder's machine).
+  // No key: this project never had sharing set up (or a local copy).
   if (present) throw new ViewerError("no_key")
 
   const dev = (env.PARTIX_VIEWER_DEV ?? "").trim()

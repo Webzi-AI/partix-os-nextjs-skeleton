@@ -44,7 +44,13 @@ and refuses with 401. How it decides (`lib/viewer-core.ts`):
 | not set             | present       | **401** (sharing is on at the gate but the app has no key)       |
 | not set             | none          | `PARTIX_VIEWER_DEV`'s test customer if set, else the team        |
 
-With sharing off only the team's link passes the gate, so the app is a plain internal tool.
+**Partix OS writes `PARTIX_VIEWER_KEY` to every machine of the project** (in
+`~/.partix-secrets/env`, with the project's other secrets), and the gate signs a team header for
+the team's link on every machine, even while sharing is off. So in practice the first two rows
+are the ones that happen; the last two are for a machine where the project never had a key.
+**Always start the app through `bun run dev` / `bun run start` / `bash scripts/start.sh`**: they
+load `~/.partix-secrets/env` (`scripts/with-secrets.sh`). An agent's own shell does not, and an
+app started without the key answers 401 to the gate's header.
 
 ## Hebrew first, right to left
 
@@ -69,15 +75,26 @@ With sharing off only the team's link passes the gate, so the app is a plain int
 
 ## Testing as a customer
 
-- **On a builder's or reviewer's machine** (no `PARTIX_VIEWER_KEY`): start the app with
-  `PARTIX_VIEWER_DEV=crm:acme` and open it through the team's link: you are a test person of
-  that one customer (a red "מצב בדיקה" badge). `/customers/crm%3Aacme` opens,
-  `/customers/crm%3Aglobex` and `/customers` answer 403. Without the variable you are the team.
-  It is ignored wherever a real key is set.
-- **Where the key is set** (sharing on): make a header the way the gate does and call the app
-  on the machine:
-  `curl -H "x-partix-viewer: $(node scripts/viewer-header.mjs person crm:acme)" http://127.0.0.1:3000/customers/crm%3Aacme`
-  (`team` instead of `person <keys…>` for the team).
+The key is on every machine, so a call on the machine without a header answers **401 by
+design** (Partix OS's app watchdog counts 401 as "up"). To act as someone, make a header the way
+the gate does and call the app on the machine:
+
+```sh
+H="$(bun run --silent viewer-header person crm:acme)"     # a test person of customer crm:acme
+curl -H "x-partix-viewer: $H" http://127.0.0.1:3000/customers/crm%3Aacme      # 200
+curl -H "x-partix-viewer: $H" http://127.0.0.1:3000/customers/crm%3Aglobex    # 403
+curl -H "x-partix-viewer: $(bun run --silent viewer-header team)" http://127.0.0.1:3000/customers
+```
+
+`scripts/viewer-header.mjs` reads the key from the environment or `~/.partix-secrets/env`, and
+prints only the header (never print the key). A header lives 5 minutes: make a new one per try.
+Through the team's link in a browser you are always the team; a customer's view is tried with
+curl (a server action: POST with the same header).
+
+- **At Verify** the reviewer makes a header for customer A and tries B's pages, route handlers
+  and server actions (B's key in the URL, in the arguments, in a query). Any of B's data fails
+  the item.
+- `PARTIX_VIEWER_DEV=<customer key>` works only where no key is set (a local copy on a laptop).
 - **Tests**: `tests/viewer.test.ts` (the header: valid, forged, expired, missing, wrong
   customer, the team, the dev override with and without a key) and `tests/proxy.test.ts` (the
   guard). A new kind of page or data call gets a test that another customer is refused.

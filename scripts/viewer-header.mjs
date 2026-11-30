@@ -7,13 +7,16 @@
 //   curl -H "x-partix-viewer: $(node scripts/viewer-header.mjs person crm:acme)" \
 //        http://127.0.0.1:3000/customers/crm%3Aacme
 //
-// It signs with PARTIX_VIEWER_KEY from the environment and prints only the header's value.
-// On a machine without a key, use PARTIX_VIEWER_DEV instead (CLAUDE.md, "Testing as a customer").
+// It signs with PARTIX_VIEWER_KEY (from the environment, else from ~/.partix-secrets/env, which
+// Partix OS writes to every machine of the project) and prints only the header's value.
 //
 // `viewerToken` below is a copy of the gate's (Partix OS, packages/runner/src/gate/portal.ts,
 // main afe52638, 2026-11-30), kept byte for byte: change it only when the gate changes.
 
 import { createHmac } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 /** The viewer header's life (the gate's `VIEWER_SECONDS`). */
@@ -62,12 +65,23 @@ export function viewerToken(key, viewer, now = Date.now()) {
   return `${head}.${body}.${mac(key, `${head}.${body}`)}`
 }
 
+/** PARTIX_VIEWER_KEY from Partix OS's secrets file (`export NAME='value'` lines), or "". */
+function secretsFileKey() {
+  try {
+    const text = readFileSync(join(homedir(), ".partix-secrets", "env"), "utf8")
+    const line = text.match(/^export PARTIX_VIEWER_KEY='([^']*)'$/m)
+    return line ? line[1] : ""
+  } catch {
+    return ""
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const key = (process.env.PARTIX_VIEWER_KEY ?? "").trim()
+  const key = (process.env.PARTIX_VIEWER_KEY ?? secretsFileKey()).trim()
   const [kind, ...customers] = process.argv.slice(2)
   if (key === "") {
     console.error(
-      "PARTIX_VIEWER_KEY is not set (load ~/.partix-secrets/env first)."
+      "PARTIX_VIEWER_KEY is not set and ~/.partix-secrets/env has none: this project's sharing has never been set up."
     )
     process.exit(1)
   }

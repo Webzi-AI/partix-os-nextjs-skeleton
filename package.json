@@ -4,14 +4,15 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 127.0.0.1 -p ${PORT:-3000}",
+    "dev": "sh scripts/with-secrets.sh next dev -H 127.0.0.1 -p ${PORT:-3000}",
     "build": "next build",
-    "start": "next start -H 127.0.0.1 -p ${PORT:-3000}",
+    "start": "sh scripts/with-secrets.sh next start -H 127.0.0.1 -p ${PORT:-3000}",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "bun run lint && bun run typecheck && bun run test",
-    "format": "prettier --write \"**/*.{ts,tsx,mjs}\""
+    "format": "prettier --write \"**/*.{ts,tsx,mjs}\"",
+    "viewer-header": "sh scripts/with-secrets.sh node scripts/viewer-header.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -12,6 +12,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The project's secrets (Partix OS loads them before its own run; a run by hand needs them too).
+if [ -f "$HOME/.partix-secrets/env" ]; then
+  # shellcheck disable=SC1091
+  . "$HOME/.partix-secrets/env"
+fi
+
 PORT="${PORT:-3000}"
 RUN_DIR=".run"
 PID_FILE="$RUN_DIR/app.pid"
