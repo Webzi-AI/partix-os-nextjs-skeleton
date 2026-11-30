@@ -198,12 +198,15 @@ describe("without a key (sharing off, or a builder's machine)", () => {
     expect(mayViewCustomer(viewer, "crm:globex")).toBe(false)
   })
 
-  it("refuses any header at all: the gate sends one only while sharing is on", () => {
+  it("without a key: the gate's team header is the team, a person's header is refused", () => {
+    const team = resolveViewer(viewerToken(KEY, { kind: "team" }, NOW), {}, NOW)
+    expect(team.kind).toBe("team")
+    expect(team.via).toBe("no-sharing")
     expect(
-      refused(() =>
-        resolveViewer(viewerToken(KEY, { kind: "team" }, NOW), {}, NOW)
-      )
+      refused(() => resolveViewer(viewerToken(KEY, dana, NOW), {}, NOW))
     ).toBe("no_key")
+    expect(refused(() => resolveViewer("not.a.jwt", {}, NOW))).toBe("no_key")
+    expect(refused(() => resolveViewer("garbage", {}, NOW))).toBe("no_key")
     expect(
       refused(() =>
         resolveViewer(

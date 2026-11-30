@@ -41,13 +41,15 @@ and refuses with 401. How it decides (`lib/viewer-core.ts`):
 | ------------------- | ------------- | ---------------------------------------------------------------- |
 | set                 | valid         | the gate's viewer (a person, or the team)                        |
 | set                 | missing/bad   | **401**                                                          |
-| not set             | present       | **401** (sharing is on at the gate but the app has no key)       |
+| not set             | team's        | the team (an app started before Partix OS wrote the key)         |
+| not set             | a person's    | **401** (the portal is on but the app has no key: fail closed)   |
 | not set             | none          | `PARTIX_VIEWER_DEV`'s test customer if set, else the team        |
 
 **Partix OS writes `PARTIX_VIEWER_KEY` to every machine of the project** (in
 `~/.partix-secrets/env`, with the project's other secrets), and the gate signs a team header for
 the team's link on every machine, even while sharing is off. So in practice the first two rows
-are the ones that happen; the last two are for a machine where the project never had a key.
+are the ones that happen; the others are for an app started before the key was written, or a
+machine where the project never had a key.
 **Always start the app through `bun run dev` / `bun run start` / `bash scripts/start.sh`**: they
 load `~/.partix-secrets/env` (`scripts/with-secrets.sh`). An agent's own shell does not, and an
 app started without the key answers 401 to the gate's header.

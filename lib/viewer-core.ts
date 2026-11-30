@@ -21,8 +21,10 @@
 // viewer key (Partix OS writes PARTIX_VIEWER_KEY to all of them). How a request is read:
 //
 //   PARTIX_VIEWER_KEY set  → the header must be there and valid, else 401.
-//   no key, header present → 401 (sharing is on at the gate but the app has no key:
-//                            fail closed rather than let a customer in as the team).
+//   no key, team header    → the team (the app started before the key was written; the
+//                            same as no header).
+//   no key, other header   → 401 (a person's header while the app has no key: fail closed
+//                            rather than let a customer in as the team).
 //   no key, no header      → PARTIX_VIEWER_DEV=<customer key>: a test person of that one
 //                            customer (a local copy without a key); otherwise the team
 //                            (a project that never had a key: only the team's link passes).
@@ -184,8 +186,17 @@ export function resolveViewer(
     return verifyViewerToken(header, key, nowMs)
   }
 
-  // No key: this project never had sharing set up (or a local copy).
-  if (present) throw new ViewerError("no_key")
+  // No key: this project never had sharing set up, a local copy, or an app started before
+  // Partix OS wrote the key (it reaches a running app only at its next restart). The gate's
+  // team header then means what no header means: the team. It cannot be checked without the
+  // key, but it grants nothing more than no header does, and the gate removes any header a
+  // visitor sends. Anything else (a person's header) is refused: never let a customer in.
+  if (present) {
+    if (unverifiedKind(header) === "team") {
+      return { kind: "team", customers: [], via: "no-sharing" }
+    }
+    throw new ViewerError("no_key")
+  }
 
   const dev = (env.PARTIX_VIEWER_DEV ?? "").trim()
   if (dev !== "") {
@@ -200,6 +211,22 @@ export function resolveViewer(
     }
   }
   return { kind: "team", customers: [], via: "no-sharing" }
+}
+
+/** The `kind` claim of a header read WITHOUT checking its signature (only for the no-key case). */
+function unverifiedKind(header: string): unknown {
+  const parts = header.split(".")
+  if (parts.length !== 3) return undefined
+  try {
+    const claims: unknown = JSON.parse(
+      Buffer.from(parts[1], "base64url").toString("utf8")
+    )
+    if (claims === null || typeof claims !== "object") return undefined
+    const { iss, kind } = claims as Record<string, unknown>
+    return iss === VIEWER_ISSUER ? kind : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** Whether this viewer may see this customer: the team sees all, a person only theirs. */

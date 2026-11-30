@@ -83,14 +83,27 @@ describe("the guard (proxy.ts)", () => {
     expect(passed(proxy(request("/", THROUGH_GATE)))).toBe(true)
   })
 
-  it("refuses a header when no key is set (sharing on, key missing)", () => {
+  it("without a key: the team's header passes, a person's header is refused", () => {
     delete process.env.PARTIX_VIEWER_KEY
-    const response = proxy(
+    const team = proxy(
       request("/", {
         ...THROUGH_GATE,
         "x-partix-viewer": viewerToken(KEY, { kind: "team" }),
       })
     )
-    expect(response.status).toBe(401)
+    expect(passed(team)).toBe(true)
+    const person = proxy(
+      request("/", {
+        ...THROUGH_GATE,
+        "x-partix-viewer": viewerToken(KEY, {
+          kind: "person",
+          personId: "p1",
+          name: "Dana",
+          customers: ["crm:acme"],
+          sessionId: "s1",
+        }),
+      })
+    )
+    expect(person.status).toBe(401)
   })
 })
